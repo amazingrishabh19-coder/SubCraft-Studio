@@ -1,11 +1,51 @@
-<div align="center">
+# SubCraft Studio
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**SubCraft Studio** is a browser-based YouTube subscriber growth suite that helps creators produce high-converting subscribe overlays, thumbnails, smart subscribe links, and retention scripts—100% locally in the browser with no API keys or backend required.
 
-  <h1>Built with AI Studio</h2>
+## Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Animated Subscribe Video Maker (720p, 1080p HD & 4K UHD)**
+  - 5 customizable motion templates: *Subscribe + Bell Click*, *Shorts Spotlight Card*, *Subscriber Goal Counter*, *End-Screen Dual Layout*, and *Editorial Lower Third*.
+  - Supports **16:9 YouTube Videos** and **9:16 YouTube Shorts** with Green Screen / Blue Screen chroma key or studio backdrops.
+  - Synthesizes synchronized click and notification bell sound effects via the Web Audio API and exports ready-to-edit `.webm` videos and high-resolution PNG frames.
+- **Thumbnail Lab & YouTube Feed Simulator**
+  - Interactive `1280 × 720` canvas thumbnail editor with custom photo upload, 4 layout templates, highlighted impact words, corner tags, pointer arrows, and contrast/saturation/scrim grading.
+  - Live Desktop and Mobile **YouTube Feed Preview** (Light & Dark mode) with word-count and 60-character mobile title fit checks.
+- **One-Click Subscribe Link & QR Kit**
+  - Converts any YouTube channel URL, `@handle`, or channel ID into an official `?sub_confirmation=1` direct subscribe link with optional UTM campaign tracking.
+  - Generates a scannable QR code, downloadable high-resolution **QR Subscribe Card (PNG)**, and ready-to-paste description, bio, and pinned comment snippets.
+- **Growth Hooks & Upload Launch Checklist**
+  - Niche-tailored opening hooks, value-timed mid-roll subscribe cues, pinned comment prompts, and end-screen bridges with inline editing.
+  - Includes a local **Saved Script Library** and interactive **Upload Launch Checklist** persisted in `localStorage`.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Quick Start
 
-</div>
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Start the local development server (http://localhost:3000)
+npm run dev
+
+# 3. Build for production
+npm run build
+```
+
+## Using Exported Overlays in Your Video Editor
+
+1. Open the **Subscribe Video** tab and customize your channel name, `@handle`, avatar, and colors.
+2. Select **Green Screen** (or **Blue Screen**) under **Backdrop & Chroma Key**.
+3. Pick **1080p** or **4K** and click **Export Video (.webm)**.
+4. Drop the exported `.webm` file onto a track above your footage in **CapCut**, **Premiere Pro**, **DaVinci Resolve**, or **OBS** and apply a **Chroma Key** filter to remove the green background.
+
+## Tech Stack
+
+- **React 19** + **TypeScript** + **Vite**
+- **Tailwind CSS v4**
+- **HTML5 Canvas 2D**, **MediaRecorder API**, and **Web Audio API**
+- **qrcode** for scannable subscribe QR generation
+- **Lucide React** icons
+
+## Privacy & Local Storage
+
+All rendering, audio synthesis, video recording, and QR generation happen entirely on the client side. Channel settings, saved hooks, and checklist progress are stored locally in the user's browser via `localStorage`.

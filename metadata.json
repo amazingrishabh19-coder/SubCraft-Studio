@@ -1,0 +1,6 @@
+{
+  "name": "SubCraft Studio",
+  "description": "Create animated YouTube subscribe videos, high-CTR thumbnails, smart one-click subscribe links, and retention hooks to attract more subscribers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
