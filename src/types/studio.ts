@@ -1,4 +1,4 @@
-export type StudioTab = 'video' | 'thumbnail' | 'link' | 'hooks';
+export type StudioTab = 'video' | 'thumbnail' | 'link' | 'hooks' | 'analytics';
 
 export interface ChannelProfile {
   name: string;

@@ -17,6 +17,8 @@
 - **Growth Hooks & Upload Launch Checklist**
   - Niche-tailored opening hooks, value-timed mid-roll subscribe cues, pinned comment prompts, and end-screen bridges with inline editing.
   - Includes a local **Saved Script Library** and interactive **Upload Launch Checklist** persisted in `localStorage`.
+- **YouTube Studio Analytics Projection**
+  - Interactive mock YouTube Studio forecast chart comparing baseline organic growth against estimated subscriber acceleration when using SubCraft overlays, thumbnails, end screens, and smart subscribe links, with milestone ETA and CSV export.
 
 ## Quick Start
 

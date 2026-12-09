@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnalyticsProjectionStudio } from './components/AnalyticsProjectionStudio';
 import { GrowthHooksStudio } from './components/GrowthHooksStudio';
 import { SubscribeLinkKit } from './components/SubscribeLinkKit';
 import { SubscribeVideoStudio } from './components/SubscribeVideoStudio';
@@ -22,6 +23,7 @@ const NAV_TABS: { id: StudioTab; label: string; ctaLabel: string }[] = [
   { id: 'thumbnail', label: 'Thumbnail Lab', ctaLabel: 'Download PNG' },
   { id: 'link', label: 'Subscribe Link', ctaLabel: 'Download QR Card' },
   { id: 'hooks', label: 'Growth Hooks', ctaLabel: 'Copy Script Pack' },
+  { id: 'analytics', label: 'Analytics', ctaLabel: 'Export CSV' },
 ];
 
 const TAB_INTRO: Record<StudioTab, { heading: string; description: string }> = {
@@ -44,6 +46,11 @@ const TAB_INTRO: Record<StudioTab, { heading: string; description: string }> = {
     heading: 'Retention Hooks & Subscribe CTAs',
     description:
       'Build natural opening hooks, value-timed mid-roll subscribe prompts, and pinned comments that turn casual viewers into subscribers.',
+  },
+  analytics: {
+    heading: 'YouTube Studio Subscriber Projection',
+    description:
+      'Model estimated subscriber acceleration and milestone timelines when pairing SubCraft overlays, thumbnails, end screens, and smart subscribe links.',
   },
 };
 
@@ -238,6 +245,14 @@ export default function App() {
 
         {activeTab === 'hooks' && (
           <GrowthHooksStudio
+            profile={profile}
+            onUpdateProfile={handleUpdateProfile}
+            onRegisterPrimaryAction={registerPrimaryAction}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsProjectionStudio
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
             onRegisterPrimaryAction={registerPrimaryAction}
