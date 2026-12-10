@@ -51,3 +51,4 @@ npm run build
 ## Privacy & Local Storage
 
 All rendering, audio synthesis, video recording, and QR generation happen entirely on the client side. Channel settings, saved hooks, and checklist progress are stored locally in the user's browser via `localStorage`.
+https://subcraft-studio.ai.studio/
