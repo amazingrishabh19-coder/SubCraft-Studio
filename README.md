@@ -20,17 +20,20 @@
 - **YouTube Studio Analytics Projection**
   - Interactive mock YouTube Studio forecast chart comparing baseline organic growth against estimated subscriber acceleration when using SubCraft overlays, thumbnails, end screens, and smart subscribe links, with milestone ETA and CSV export.
 
-## Quick Start
+## Quick Start (Localhost)
+
+Requires **Node.js 18+** (no API keys or `.env` file needed).
 
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Start the local development server (http://localhost:3000)
+# 2. Start the local development server (open http://localhost:3000)
 npm run dev
 
-# 3. Build for production
+# 3. Build & preview production bundle
 npm run build
+npm run preview
 ```
 
 ## Using Exported Overlays in Your Video Editor

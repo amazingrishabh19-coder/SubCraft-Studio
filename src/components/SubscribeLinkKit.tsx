@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode';
 import { Check, Copy, Download, ExternalLink } from 'lucide-react';
 import { ChannelProfile, SubscribeLinkConfig } from '../types/studio';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface SubscribeLinkKitProps {
   profile: ChannelProfile;
@@ -90,12 +91,10 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
   }, [smartUrl, config.qrForeground, config.qrBackground]);
 
   const copyText = async (text: string, id: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 2000);
-    } catch {
-      // Fallback noop
     }
   };
 

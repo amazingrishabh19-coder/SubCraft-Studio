@@ -79,30 +79,48 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
   const exportDims =
     config.aspectRatio === '16:9' ? resSpec.landscape : resSpec.portrait;
 
-  // Load images cleanly
+  // Load images cleanly (attach onload before src to avoid cached-image race on localhost)
   useEffect(() => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = profile.avatarUrl || STUDIO_ASSETS.avatar;
-    img.onload = () => {
-      avatarImgRef.current = img;
+    const loadImg = (src: string, fallback: string, onReady: (img: HTMLImageElement) => void) => {
+      const img = new Image();
+      if (/^https?:\/\//i.test(src)) {
+        img.crossOrigin = 'anonymous';
+      }
+      img.onload = () => onReady(img);
+      img.onerror = () => {
+        if (src !== fallback) {
+          const fb = new Image();
+          fb.onload = () => onReady(fb);
+          fb.src = fallback;
+        }
+      };
+      img.src = src;
+      if (img.complete && img.naturalWidth > 0) {
+        onReady(img);
+      }
     };
+
+    loadImg(profile.avatarUrl || STUDIO_ASSETS.avatar, STUDIO_ASSETS.avatar, (img) => {
+      avatarImgRef.current = img;
+    });
   }, [profile.avatarUrl]);
 
   useEffect(() => {
-    const fImg = new Image();
-    fImg.crossOrigin = 'anonymous';
-    fImg.src = STUDIO_ASSETS.studioBg;
-    fImg.onload = () => {
-      footageImgRef.current = fImg;
+    const loadStatic = (src: string, onReady: (img: HTMLImageElement) => void) => {
+      const img = new Image();
+      img.onload = () => onReady(img);
+      img.src = src;
+      if (img.complete && img.naturalWidth > 0) {
+        onReady(img);
+      }
     };
 
-    const aImg = new Image();
-    aImg.crossOrigin = 'anonymous';
-    aImg.src = STUDIO_ASSETS.techBg;
-    aImg.onload = () => {
-      altThumbImgRef.current = aImg;
-    };
+    loadStatic(STUDIO_ASSETS.studioBg, (img) => {
+      footageImgRef.current = img;
+    });
+    loadStatic(STUDIO_ASSETS.techBg, (img) => {
+      altThumbImgRef.current = img;
+    });
   }, []);
 
   useEffect(() => {

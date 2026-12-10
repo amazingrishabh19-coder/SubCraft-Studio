@@ -1,3 +1,7 @@
+import avatarAsset from '../assets/images/channel_avatar_creator_1796827731494.jpg';
+import studioBgAsset from '../assets/images/thumb_bg_studio_1796827733033.jpg';
+import techBgAsset from '../assets/images/thumb_bg_tech_1796827732638.jpg';
+import travelBgAsset from '../assets/images/thumb_bg_travel_1796827733673.jpg';
 import {
   AnimationTemplateId,
   ChannelNiche,
@@ -10,10 +14,10 @@ import {
 } from '../types/studio';
 
 export const STUDIO_ASSETS = {
-  avatar: '/src/assets/images/channel_avatar_creator_1796827731494.jpg',
-  studioBg: '/src/assets/images/thumb_bg_studio_1796827733033.jpg',
-  techBg: '/src/assets/images/thumb_bg_tech_1796827732638.jpg',
-  travelBg: '/src/assets/images/thumb_bg_travel_1796827733673.jpg',
+  avatar: avatarAsset,
+  studioBg: studioBgAsset,
+  techBg: techBgAsset,
+  travelBg: travelBgAsset,
 } as const;
 
 export const DEFAULT_CHANNEL_URL =

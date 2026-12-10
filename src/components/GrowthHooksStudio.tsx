@@ -10,6 +10,7 @@ import {
   HookScriptItem,
   UploadChecklistItem,
 } from '../types/studio';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface GrowthHooksStudioProps {
   profile: ChannelProfile;
@@ -112,12 +113,10 @@ export const GrowthHooksStudio: React.FC<GrowthHooksStudioProps> = ({
           `${CATEGORY_LABELS[h.category]} — ${h.title} (${h.timing})\n${getScriptText(h)}`
       )
       .join('\n\n---\n\n');
-    try {
-      await navigator.clipboard.writeText(bundle);
+    const ok = await copyToClipboard(bundle);
+    if (ok) {
       setCopyAllNotice('Copied full video subscriber script pack to clipboard.');
       window.setTimeout(() => setCopyAllNotice(null), 3000);
-    } catch {
-      // Ignore clipboard failures
     }
   }, [generatedHooks, getScriptText]);
 
@@ -129,12 +128,10 @@ export const GrowthHooksStudio: React.FC<GrowthHooksStudioProps> = ({
   }, [handleCopyAll, onRegisterPrimaryAction]);
 
   const copySingle = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboard(text);
+    if (ok) {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1800);
-    } catch {
-      // Ignore
     }
   };
 

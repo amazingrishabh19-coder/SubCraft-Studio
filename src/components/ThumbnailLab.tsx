@@ -63,23 +63,57 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
   }, [config, profile]);
 
   useEffect(() => {
+    const src = config.backgroundUrl || STUDIO_ASSETS.studioBg;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = config.backgroundUrl || STUDIO_ASSETS.studioBg;
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       bgImgRef.current = img;
       redraw();
     };
+    img.onerror = () => {
+      if (src !== STUDIO_ASSETS.studioBg) {
+        const fb = new Image();
+        fb.onload = () => {
+          bgImgRef.current = fb;
+          redraw();
+        };
+        fb.src = STUDIO_ASSETS.studioBg;
+      }
+    };
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      bgImgRef.current = img;
+      redraw();
+    }
   }, [config.backgroundUrl, redraw]);
 
   useEffect(() => {
+    const src = profile.avatarUrl || STUDIO_ASSETS.avatar;
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.src = profile.avatarUrl || STUDIO_ASSETS.avatar;
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       avatarImgRef.current = img;
       redraw();
     };
+    img.onerror = () => {
+      if (src !== STUDIO_ASSETS.avatar) {
+        const fb = new Image();
+        fb.onload = () => {
+          avatarImgRef.current = fb;
+          redraw();
+        };
+        fb.src = STUDIO_ASSETS.avatar;
+      }
+    };
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) {
+      avatarImgRef.current = img;
+      redraw();
+    }
   }, [profile.avatarUrl, redraw]);
 
   useEffect(() => {
