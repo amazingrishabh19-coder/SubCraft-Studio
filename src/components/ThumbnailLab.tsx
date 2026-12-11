@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CloudUpload,
   Download,
+  ExternalLink,
   Monitor,
   Smartphone,
   Upload,
@@ -13,7 +15,7 @@ import {
   THUMBNAIL_BACKDROPS,
   THUMBNAIL_LAYOUTS,
 } from '../data/presets';
-import { ChannelProfile, ThumbnailConfig } from '../types/studio';
+import { ChannelProfile, DriveFileItem, ThumbnailConfig } from '../types/studio';
 import { renderThumbnailCanvas } from '../utils/thumbnailCanvasRenderer';
 
 interface ThumbnailLabProps {
@@ -21,6 +23,8 @@ interface ThumbnailLabProps {
   config: ThumbnailConfig;
   onUpdateConfig: (patch: Partial<ThumbnailConfig>) => void;
   onRegisterPrimaryAction: (fn: (() => void) | null) => void;
+  onSaveToDrive: (blob: Blob, filename: string, mimeType: string) => Promise<DriveFileItem | null>;
+  onOpenDrivePicker: () => void;
 }
 
 export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
@@ -28,6 +32,8 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
   config,
   onUpdateConfig,
   onRegisterPrimaryAction,
+  onSaveToDrive,
+  onOpenDrivePicker,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
@@ -37,7 +43,12 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
   const [feedDevice, setFeedDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [feedTheme, setFeedTheme] = useState<'light' | 'dark'>('light');
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
-  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [isSavingDrive, setIsSavingDrive] = useState(false);
+  const [exportMessage, setExportMessage] = useState<{
+    text: string;
+    isError?: boolean;
+    driveLink?: string;
+  } | null>(null);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -129,9 +140,40 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
     link.href = url;
     link.download = `${(profile.handle || 'channel').replace(/^@/, '')}-thumbnail-1280x720.png`;
     link.click();
-    setExportMessage('Downloaded 1280 × 720 PNG thumbnail ready for YouTube Studio.');
+    setExportMessage({
+      text: 'Downloaded 1280 × 720 PNG thumbnail ready for YouTube Studio.',
+    });
     window.setTimeout(() => setExportMessage(null), 3500);
   }, [profile.handle, redraw]);
+
+  const handleSaveThumbnailToDrive = useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || isSavingDrive) return;
+    redraw();
+    setIsSavingDrive(true);
+    setExportMessage(null);
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!blob) throw new Error('Could not encode PNG thumbnail.');
+      const filename = `${(profile.handle || 'channel').replace(/^@/, '')}-thumbnail-1280x720.png`;
+      const uploaded = await onSaveToDrive(blob, filename, 'image/png');
+      if (uploaded) {
+        setExportMessage({
+          text: `Saved "${uploaded.name}" to your Google Drive SubCraft Studio folder.`,
+          driveLink: uploaded.webViewLink,
+        });
+      }
+    } catch (err) {
+      setExportMessage({
+        text: err instanceof Error ? err.message : 'Failed to save thumbnail to Google Drive.',
+        isError: true,
+      });
+    } finally {
+      setIsSavingDrive(false);
+    }
+  }, [isSavingDrive, onSaveToDrive, profile.handle, redraw]);
 
   useEffect(() => {
     onRegisterPrimaryAction(() => handleDownloadPng());
@@ -254,8 +296,19 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono tabular-nums text-[#525866]">1280 × 720 px</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-mono tabular-nums text-[#525866] mr-1">
+                  1280 × 720 px
+                </span>
+                <button
+                  type="button"
+                  disabled={isSavingDrive}
+                  onClick={() => void handleSaveThumbnailToDrive()}
+                  className="px-3 py-1.5 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] hover:bg-[#F6F7F9] rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <CloudUpload className="w-3.5 h-3.5" />
+                  {isSavingDrive ? 'Saving...' : 'Save to Drive'}
+                </button>
                 <button
                   type="button"
                   onClick={handleDownloadPng}
@@ -374,8 +427,25 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
           )}
 
           {exportMessage && (
-            <div className="px-5 py-2.5 bg-[#ECFDF3] border-t border-[#ABEFC6] text-[#067647] text-xs font-medium">
-              {exportMessage}
+            <div
+              className={`px-5 py-2.5 border-t text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+                exportMessage.isError
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                  : 'bg-[#ECFDF3] border-[#ABEFC6] text-[#067647]'
+              }`}
+            >
+              <span>{exportMessage.text}</span>
+              {exportMessage.driveLink && (
+                <a
+                  href={exportMessage.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold underline whitespace-nowrap"
+                >
+                  Open in Drive
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           )}
         </div>
@@ -414,18 +484,27 @@ export const ThumbnailLab: React.FC<ThumbnailLabProps> = ({
       <aside className="lg:col-span-4 bg-white border border-[#E4E7EC] rounded-2xl divide-y divide-[#ECEEF2]">
         {/* Background Photo */}
         <div className="p-5 space-y-3.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[#111318]">Background Image</h2>
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[#111318] bg-[#F2F4F7] hover:bg-[#E7EAF0] rounded-lg cursor-pointer transition-colors">
-              <Upload className="w-3.5 h-3.5" />
-              Upload Photo
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="hidden"
-              />
-            </label>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenDrivePicker}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#344054] bg-white border border-[#D8DCE3] hover:bg-[#F6F7F9] rounded-lg cursor-pointer transition-colors"
+              >
+                From Drive
+              </button>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[#111318] bg-[#F2F4F7] hover:bg-[#E7EAF0] rounded-lg cursor-pointer transition-colors">
+                <Upload className="w-3.5 h-3.5" />
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2">

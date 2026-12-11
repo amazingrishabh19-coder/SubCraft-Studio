@@ -32,6 +32,8 @@ export type VideoAspectRatio = '16:9' | '9:16';
 
 export type VideoResolution = '720p' | '1080p' | '4k';
 
+export type VideoFormat = 'mp4' | 'webm';
+
 export type BackdropMode =
   | 'chroma-green'
   | 'chroma-blue'
@@ -45,6 +47,7 @@ export interface SubscribeVideoConfig {
   template: AnimationTemplateId;
   aspectRatio: VideoAspectRatio;
   resolution: VideoResolution;
+  format: VideoFormat;
   backdrop: BackdropMode;
   position: OverlayPosition;
   durationSec: number;
@@ -53,6 +56,16 @@ export interface SubscribeVideoConfig {
   showBell: boolean;
   enableSound: boolean;
   cardTheme: 'light' | 'dark';
+}
+
+export interface DriveFileItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  size?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  thumbnailLink?: string;
 }
 
 export type ThumbnailLayoutId =

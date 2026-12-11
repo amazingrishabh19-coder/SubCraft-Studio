@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  CloudUpload,
   Download,
+  ExternalLink,
   Pause,
   Play,
   RotateCcw,
@@ -18,13 +20,16 @@ import {
 import {
   BackdropMode,
   ChannelProfile,
+  DriveFileItem,
   OverlayPosition,
   SubscribeVideoConfig,
   VideoAspectRatio,
+  VideoFormat,
   VideoResolution,
 } from '../types/studio';
 import { studioSfx } from '../utils/audioSfx';
 import { renderSubscribeFrame } from '../utils/subscribeCanvasRenderer';
+import { exportSubscribeVideo } from '../utils/videoExporter';
 
 interface SubscribeVideoStudioProps {
   profile: ChannelProfile;
@@ -33,6 +38,8 @@ interface SubscribeVideoStudioProps {
   config: SubscribeVideoConfig;
   onUpdateConfig: (patch: Partial<SubscribeVideoConfig>) => void;
   onRegisterPrimaryAction: (fn: (() => void) | null) => void;
+  onSaveToDrive: (blob: Blob, filename: string, mimeType: string) => Promise<DriveFileItem | null>;
+  onOpenDrivePicker: () => void;
 }
 
 const BACKDROP_OPTIONS: { id: BackdropMode; label: string; swatch: string }[] = [
@@ -50,6 +57,8 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
   config,
   onUpdateConfig,
   onRegisterPrimaryAction,
+  onSaveToDrive,
+  onOpenDrivePicker,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const avatarImgRef = useRef<HTMLImageElement | null>(null);
@@ -59,8 +68,13 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
   const [isPlaying, setIsPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [isUploadingDrive, setIsUploadingDrive] = useState(false);
   const [recordProgress, setRecordProgress] = useState(0);
-  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<{
+    text: string;
+    isError?: boolean;
+    driveLink?: string;
+  } | null>(null);
 
   // Track which sound cues have already fired in the current loop
   const firedCuesRef = useRef<{ whoosh: boolean; click: boolean; bell: boolean }>({
@@ -256,165 +270,94 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
     a.href = url;
     a.download = `${(profile.handle || 'channel').replace(/^@/, '')}-subscribe-overlay-${config.resolution}.png`;
     a.click();
-    setExportNotice(
-      `Downloaded ${resSpec.label} PNG frame (${exportDims.width} × ${exportDims.height}).`
-    );
-    window.setTimeout(() => setExportNotice(null), 3500);
+    setExportNotice({
+      text: `Downloaded ${resSpec.label} PNG frame (${exportDims.width} × ${exportDims.height}).`,
+    });
+    window.setTimeout(() => setExportNotice(null), 4000);
   };
 
-  const handleRecordVideo = useCallback(async () => {
-    const previewCanvas = canvasRef.current;
-    if (!previewCanvas || isRecordingRef.current) return;
+  const runVideoExport = useCallback(
+    async (destination: 'download' | 'drive') => {
+      const previewCanvas = canvasRef.current;
+      if (!previewCanvas || isRecordingRef.current) return;
 
-    if (typeof MediaRecorder === 'undefined') {
-      setExportNotice('Video recording is not supported in this browser. Try PNG Frame instead.');
-      return;
-    }
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setRecordProgress(0);
+      setExportNotice(null);
+      progressRef.current = 0;
+      firedCuesRef.current = { whoosh: false, click: false, bell: false };
 
-    isRecordingRef.current = true;
-    setIsRecording(true);
-    setRecordProgress(0);
-    setExportNotice(null);
-
-    // Render full-resolution export frames onto dedicated offscreen canvas (720p, 1080p, or 4K)
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = exportDims.width;
-    exportCanvas.height = exportDims.height;
-    const exportCtx = exportCanvas.getContext('2d');
-    if (!exportCtx) {
-      isRecordingRef.current = false;
-      setIsRecording(false);
-      return;
-    }
-
-    // Draw initial frame before starting captureStream
-    renderSubscribeFrame({
-      ctx: exportCtx,
-      width: exportDims.width,
-      height: exportDims.height,
-      progress: 0,
-      profile,
-      config,
-      avatarImg: avatarImgRef.current,
-      footageImg: footageImgRef.current,
-      altThumbImg: altThumbImgRef.current,
-    });
-
-    const videoStream = exportCanvas.captureStream(resSpec.fps);
-    const tracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
-
-    if (config.enableSound) {
-      const audioStream = studioSfx.getRecordingStream();
-      if (audioStream) {
-        tracks.push(...audioStream.getAudioTracks());
-      }
-    }
-
-    const combinedStream = new MediaStream(tracks);
-    const mimeCandidates = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm',
-    ];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
-
-    const chunks: BlobPart[] = [];
-    const recorder = new MediaRecorder(
-      combinedStream,
-      mimeType ? { mimeType, videoBitsPerSecond: resSpec.bitrate } : undefined
-    );
-
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-
-    const donePromise = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-    });
-
-    // Reset timeline cleanly from 0 to 1
-    progressRef.current = 0;
-    firedCuesRef.current = { whoosh: false, click: false, bell: false };
-    recorder.start();
-
-    const durationMs = Math.max(2, config.durationSec) * 1000;
-    const startMs = performance.now();
-
-    await new Promise<void>((resolve) => {
-      const step = (now: number) => {
-        const elapsed = now - startMs;
-        const p = Math.min(1, elapsed / durationMs);
-        progressRef.current = p;
-        setProgress(p);
-        setRecordProgress(p);
-        triggerCuesForProgress(p, true, true);
-
-        // Render native 720p / 1080p / 4K frame for the recorder
-        renderSubscribeFrame({
-          ctx: exportCtx,
-          width: exportDims.width,
-          height: exportDims.height,
-          progress: p,
+      try {
+        const result = await exportSubscribeVideo({
           profile,
           config,
           avatarImg: avatarImgRef.current,
           footageImg: footageImgRef.current,
           altThumbImg: altThumbImgRef.current,
+          previewCanvas,
+          previewWidth: width,
+          previewHeight: height,
+          onProgress: (p) => {
+            progressRef.current = p;
+            setProgress(p);
+            setRecordProgress(p);
+          },
+          onTriggerLiveCues: (p) => {
+            triggerCuesForProgress(p, true, true);
+          },
         });
 
-        // Mirror smoothly to live stage preview
-        const previewCtx = previewCanvas.getContext('2d');
-        if (previewCtx) {
-          renderSubscribeFrame({
-            ctx: previewCtx,
-            width,
-            height,
-            progress: p,
-            profile,
-            config,
-            avatarImg: avatarImgRef.current,
-            footageImg: footageImgRef.current,
-            altThumbImg: altThumbImgRef.current,
+        if (destination === 'download') {
+          const blobUrl = URL.createObjectURL(result.blob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = result.filename;
+          link.click();
+          window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+          setExportNotice({
+            text: `Exported ${resSpec.label} ${result.formatLabel} (${result.width} × ${result.height} · ${result.fps} fps)${
+              config.backdrop === 'chroma-green'
+                ? ' with Green Screen ready for Chroma Key.'
+                : '.'
+            }`,
           });
-        }
-
-        if (p < 1) {
-          requestAnimationFrame(step);
+          window.setTimeout(() => setExportNotice(null), 6000);
         } else {
-          resolve();
+          setIsUploadingDrive(true);
+          const uploaded = await onSaveToDrive(result.blob, result.filename, result.mimeType);
+          if (uploaded) {
+            setExportNotice({
+              text: `Saved "${uploaded.name}" (${resSpec.label} ${result.formatLabel}) to your Google Drive SubCraft Studio folder.`,
+              driveLink: uploaded.webViewLink,
+            });
+          }
         }
-      };
-      requestAnimationFrame(step);
-    });
-
-    recorder.stop();
-    await donePromise;
-
-    const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-    const blobUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = `${(profile.handle || 'channel').replace(/^@/, '')}-${config.template}-${config.aspectRatio.replace(':', 'x')}-${config.resolution}.webm`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-
-    isRecordingRef.current = false;
-    setIsRecording(false);
-    setRecordProgress(0);
-    setExportNotice(
-      `Exported ${resSpec.label} (${exportDims.width} × ${exportDims.height} · ${resSpec.fps} fps) video (.webm)${
-        config.backdrop === 'chroma-green' ? ' with Green Screen ready for Chroma Key.' : '.'
-      }`
-    );
-    window.setTimeout(() => setExportNotice(null), 5500);
-  }, [config, exportDims.height, exportDims.width, height, profile, resSpec.bitrate, resSpec.fps, resSpec.label, triggerCuesForProgress, width]);
+      } catch (err) {
+        setExportNotice({
+          text:
+            err instanceof Error
+              ? err.message
+              : 'Video export failed. Try switching between MP4 and WebM.',
+          isError: true,
+        });
+      } finally {
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        setIsUploadingDrive(false);
+        setRecordProgress(0);
+      }
+    },
+    [config, height, onSaveToDrive, profile, resSpec.label, triggerCuesForProgress, width]
+  );
 
   useEffect(() => {
     onRegisterPrimaryAction(() => {
-      void handleRecordVideo();
+      void runVideoExport('download');
     });
     return () => onRegisterPrimaryAction(null);
-  }, [handleRecordVideo, onRegisterPrimaryAction]);
+  }, [runVideoExport, onRegisterPrimaryAction]);
 
   const currentSec = (progress * config.durationSec).toFixed(1);
 
@@ -438,6 +381,25 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* Output format segmented switch (MP4 / WebM) */}
+              <div className="flex items-center gap-1 p-1 bg-[#F2F4F7] rounded-lg">
+                {(['mp4', 'webm'] as VideoFormat[]).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    disabled={isRecording}
+                    onClick={() => onUpdateConfig({ format: fmt })}
+                    className={`px-2.5 py-1 text-xs font-mono font-semibold uppercase rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+                      config.format === fmt
+                        ? 'bg-white text-[#111318] shadow-xs'
+                        : 'text-[#525866] hover:text-[#111318]'
+                    }`}
+                  >
+                    {fmt}
+                  </button>
+                ))}
+              </div>
+
               {/* Resolution segmented switch */}
               <div className="flex items-center gap-1 p-1 bg-[#F2F4F7] rounded-lg">
                 {(['720p', '1080p', '4k'] as VideoResolution[]).map((res) => (
@@ -497,7 +459,9 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
               {isRecording && (
                 <div className="absolute inset-x-0 bottom-0 bg-[#111318]/90 px-4 py-2.5 flex items-center justify-between gap-4 text-white text-xs">
                   <span className="font-medium">
-                    Recording {resSpec.label} ({exportDims.width} × {exportDims.height})...
+                    {isUploadingDrive
+                      ? 'Uploading video to Google Drive...'
+                      : `Encoding ${resSpec.label} ${config.format.toUpperCase()} (${exportDims.width} × ${exportDims.height})...`}
                   </span>
                   <div className="flex items-center gap-3">
                     <div className="w-32 h-1.5 bg-white/20 rounded-full overflow-hidden">
@@ -573,31 +537,61 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
             </div>
 
             {/* Export actions */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleDownloadSnapshot}
                 disabled={isRecording}
-                className="px-3.5 py-2 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] rounded-lg hover:bg-[#F6F7F9] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="px-3 py-2 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] rounded-lg hover:bg-[#F6F7F9] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <Camera className="w-3.5 h-3.5" />
-                PNG Frame
+                PNG
               </button>
               <button
                 type="button"
-                onClick={() => void handleRecordVideo()}
+                onClick={() => void runVideoExport('drive')}
+                disabled={isRecording}
+                className="px-3.5 py-2 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] rounded-lg hover:bg-[#F6F7F9] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                Save to Drive
+              </button>
+              <button
+                type="button"
+                onClick={() => void runVideoExport('download')}
                 disabled={isRecording}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81828] rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-3.5 h-3.5" />
-                {isRecording ? 'Recording...' : `Export ${resSpec.shortLabel} (.webm)`}
+                {isRecording
+                  ? isUploadingDrive
+                    ? 'Uploading...'
+                    : 'Encoding...'
+                  : `Export ${resSpec.shortLabel} (.${config.format})`}
               </button>
             </div>
           </div>
 
           {exportNotice && (
-            <div className="px-5 py-2.5 bg-[#ECFDF3] border-t border-[#ABEFC6] text-[#067647] text-xs font-medium">
-              {exportNotice}
+            <div
+              className={`px-5 py-2.5 border-t text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+                exportNotice.isError
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                  : 'bg-[#ECFDF3] border-[#ABEFC6] text-[#067647]'
+              }`}
+            >
+              <span>{exportNotice.text}</span>
+              {exportNotice.driveLink && (
+                <a
+                  href={exportNotice.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold underline whitespace-nowrap"
+                >
+                  Open in Drive
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           )}
         </div>
@@ -670,16 +664,25 @@ export const SubscribeVideoStudio: React.FC<SubscribeVideoStudioProps> = ({
               className="w-14 h-14 rounded-full object-cover border border-[#E4E7EC] shrink-0"
             />
             <div className="flex-1 min-w-0">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#111318] bg-[#F2F4F7] hover:bg-[#E7EAF0] rounded-lg cursor-pointer transition-colors">
-                <Upload className="w-3.5 h-3.5" />
-                Upload Avatar
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarUpload}
-                  className="hidden"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#111318] bg-[#F2F4F7] hover:bg-[#E7EAF0] rounded-lg cursor-pointer transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={onOpenDrivePicker}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-[#344054] bg-white border border-[#D8DCE3] hover:bg-[#F6F7F9] rounded-lg cursor-pointer transition-colors"
+                >
+                  From Drive
+                </button>
+              </div>
               <p className="text-xs text-[#6B7280] mt-1">Synced across all studio tools</p>
             </div>
           </div>

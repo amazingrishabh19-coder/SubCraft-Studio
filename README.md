@@ -4,16 +4,19 @@
 
 ## Features
 
-- **Animated Subscribe Video Maker (720p, 1080p HD & 4K UHD)**
+- **Animated Subscribe Video Maker (720p, 1080p HD & 4K UHD · MP4 & WebM)**
   - 5 customizable motion templates: *Subscribe + Bell Click*, *Shorts Spotlight Card*, *Subscriber Goal Counter*, *End-Screen Dual Layout*, and *Editorial Lower Third*.
   - Supports **16:9 YouTube Videos** and **9:16 YouTube Shorts** with Green Screen / Blue Screen chroma key or studio backdrops.
-  - Synthesizes synchronized click and notification bell sound effects via the Web Audio API and exports ready-to-edit `.webm` videos and high-resolution PNG frames.
+  - Synthesizes synchronized click and notification bell sound effects via the Web Audio API and exports ready-to-edit **MP4 (H.264)** and **WebM** videos plus high-resolution PNG frames.
+- **Google Drive Integration**
+  - Sign in with Google to save exported MP4/WebM videos, `1280 × 720` thumbnails, and QR cards directly into a dedicated **SubCraft Studio** folder in your Google Drive.
+  - Browse and search your Google Drive media library to import images straight into Thumbnail Lab or as your channel avatar, with explicit confirmation before deleting any Drive file.
 - **Thumbnail Lab & YouTube Feed Simulator**
-  - Interactive `1280 × 720` canvas thumbnail editor with custom photo upload, 4 layout templates, highlighted impact words, corner tags, pointer arrows, and contrast/saturation/scrim grading.
+  - Interactive `1280 × 720` canvas thumbnail editor with custom photo upload or Google Drive import, 4 layout templates, highlighted impact words, corner tags, pointer arrows, and contrast/saturation/scrim grading.
   - Live Desktop and Mobile **YouTube Feed Preview** (Light & Dark mode) with word-count and 60-character mobile title fit checks.
 - **One-Click Subscribe Link & QR Kit**
   - Converts any YouTube channel URL, `@handle`, or channel ID into an official `?sub_confirmation=1` direct subscribe link with optional UTM campaign tracking.
-  - Generates a scannable QR code, downloadable high-resolution **QR Subscribe Card (PNG)**, and ready-to-paste description, bio, and pinned comment snippets.
+  - Generates a scannable QR code, downloadable or Drive-saved **QR Subscribe Card (PNG)**, and ready-to-paste description, bio, and pinned comment snippets.
 - **Growth Hooks & Upload Launch Checklist**
   - Niche-tailored opening hooks, value-timed mid-roll subscribe cues, pinned comment prompts, and end-screen bridges with inline editing.
   - Includes a local **Saved Script Library** and interactive **Upload Launch Checklist** persisted in `localStorage`.

@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Download, ExternalLink } from 'lucide-react';
-import { ChannelProfile, SubscribeLinkConfig } from '../types/studio';
+import { Check, CloudUpload, Copy, Download, ExternalLink } from 'lucide-react';
+import { ChannelProfile, DriveFileItem, SubscribeLinkConfig } from '../types/studio';
 import { copyToClipboard } from '../utils/clipboard';
 
 interface SubscribeLinkKitProps {
   profile: ChannelProfile;
   onUpdateProfile: (patch: Partial<ChannelProfile>) => void;
   onRegisterPrimaryAction: (fn: (() => void) | null) => void;
+  onSaveToDrive: (blob: Blob, filename: string, mimeType: string) => Promise<DriveFileItem | null>;
 }
 
 function buildSmartSubscribeUrl(cfg: SubscribeLinkConfig, fallbackHandle: string): string {
@@ -44,6 +45,7 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
   profile,
   onUpdateProfile,
   onRegisterPrimaryAction,
+  onSaveToDrive,
 }) => {
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -59,7 +61,12 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
   });
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
+  const [isSavingDrive, setIsSavingDrive] = useState(false);
+  const [downloadMsg, setDownloadMsg] = useState<{
+    text: string;
+    isError?: boolean;
+    driveLink?: string;
+  } | null>(null);
 
   // Sync channelUrl and channel name when updated from other studio tabs
   useEffect(() => {
@@ -98,26 +105,22 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
     }
   };
 
-  // Export printable/shareable high-resolution QR Poster PNG
-  const handleDownloadQrCard = useCallback(() => {
+  const renderQrCardCanvas = useCallback((): HTMLCanvasElement | null => {
     const qrCanvas = qrCanvasRef.current;
-    if (!qrCanvas) return;
+    if (!qrCanvas) return null;
 
     const out = document.createElement('canvas');
     out.width = 900;
     out.height = 1120;
     const ctx = out.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return null;
 
-    // Clean card surface
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, out.width, out.height);
 
-    // Top accent bar
     ctx.fillStyle = profile.accentColor || '#E11D2E';
     ctx.fillRect(0, 0, out.width, 20);
 
-    // Headline & handle
     ctx.fillStyle = '#111318';
     ctx.font = '800 46px "Bricolage Grotesque", sans-serif';
     ctx.textAlign = 'center';
@@ -127,7 +130,6 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
     ctx.font = '500 24px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(config.cardSubline, out.width / 2, 180);
 
-    // QR frame
     const qrSize = 540;
     const qrX = (out.width - qrSize) / 2;
     const qrY = 250;
@@ -137,7 +139,6 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
     ctx.strokeRect(qrX - 24, qrY - 24, qrSize + 48, qrSize + 48);
     ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
-    // Handle & CTA footer
     ctx.fillStyle = profile.accentColor || '#E11D2E';
     ctx.font = '700 30px "JetBrains Mono", monospace';
     ctx.fillText(profile.handle || '@channel', out.width / 2, 910);
@@ -150,14 +151,48 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
     ctx.font = '500 18px "JetBrains Mono", monospace';
     ctx.fillText('youtube.com · Direct Subscribe Prompt', out.width / 2, 1045);
 
+    return out;
+  }, [config.cardHeadline, config.cardSubline, profile]);
+
+  const handleDownloadQrCard = useCallback(() => {
+    const out = renderQrCardCanvas();
+    if (!out) return;
     const link = document.createElement('a');
     link.href = out.toDataURL('image/png');
     link.download = `${(profile.handle || 'channel').replace(/^@/, '')}-subscribe-qr-card.png`;
     link.click();
 
-    setDownloadMsg('High-resolution QR Subscribe Card (PNG) downloaded.');
+    setDownloadMsg({ text: 'High-resolution QR Subscribe Card (PNG) downloaded.' });
     window.setTimeout(() => setDownloadMsg(null), 3500);
-  }, [config.cardHeadline, config.cardSubline, profile]);
+  }, [profile.handle, renderQrCardCanvas]);
+
+  const handleSaveQrToDrive = useCallback(async () => {
+    const out = renderQrCardCanvas();
+    if (!out || isSavingDrive) return;
+    setIsSavingDrive(true);
+    setDownloadMsg(null);
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        out.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!blob) throw new Error('Could not encode QR card PNG.');
+      const filename = `${(profile.handle || 'channel').replace(/^@/, '')}-subscribe-qr-card.png`;
+      const uploaded = await onSaveToDrive(blob, filename, 'image/png');
+      if (uploaded) {
+        setDownloadMsg({
+          text: `Saved "${uploaded.name}" to your Google Drive SubCraft Studio folder.`,
+          driveLink: uploaded.webViewLink,
+        });
+      }
+    } catch (err) {
+      setDownloadMsg({
+        text: err instanceof Error ? err.message : 'Failed to save QR card to Google Drive.',
+        isError: true,
+      });
+    } finally {
+      setIsSavingDrive(false);
+    }
+  }, [isSavingDrive, onSaveToDrive, profile.handle, renderQrCardCanvas]);
 
   useEffect(() => {
     onRegisterPrimaryAction(() => handleDownloadQrCard());
@@ -309,21 +344,32 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
       {/* Right 5 Columns: Scannable QR Card + Visitor Confirmation Preview */}
       <div className="lg:col-span-5 space-y-6">
         <div className="bg-white border border-[#E4E7EC] rounded-2xl p-6 space-y-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-[#111318]">Scannable Subscribe QR Card</h2>
               <p className="text-xs text-[#525866] mt-0.5">
                 Use on livestreams, Instagram Stories, event slides, or printed flyers
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleDownloadQrCard}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81828] rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Save Card PNG
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isSavingDrive}
+                onClick={() => void handleSaveQrToDrive()}
+                className="px-3 py-2 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] hover:bg-[#F6F7F9] rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                <CloudUpload className="w-3.5 h-3.5" />
+                {isSavingDrive ? 'Saving...' : 'Drive'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadQrCard}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#E11D2E] hover:bg-[#C81828] rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Save PNG
+              </button>
+            </div>
           </div>
 
           <div className="bg-[#F6F7F9] border border-[#E4E7EC] rounded-xl p-6 flex flex-col items-center text-center">
@@ -363,8 +409,25 @@ export const SubscribeLinkKit: React.FC<SubscribeLinkKitProps> = ({
           </div>
 
           {downloadMsg && (
-            <div className="px-4 py-2.5 bg-[#ECFDF3] border border-[#ABEFC6] rounded-lg text-[#067647] text-xs font-medium">
-              {downloadMsg}
+            <div
+              className={`px-4 py-2.5 border rounded-lg text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+                downloadMsg.isError
+                  ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                  : 'bg-[#ECFDF3] border-[#ABEFC6] text-[#067647]'
+              }`}
+            >
+              <span>{downloadMsg.text}</span>
+              {downloadMsg.driveLink && (
+                <a
+                  href={downloadMsg.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold underline whitespace-nowrap"
+                >
+                  Open in Drive
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           )}
         </div>

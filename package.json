@@ -15,7 +15,9 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "firebase": "^13.5.0",
     "lucide-react": ">=0.460.0",
+    "mp4-muxer": "^5.2.2",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -66,6 +66,7 @@ export const DEFAULT_VIDEO_CONFIG: SubscribeVideoConfig = {
   template: 'classic-bell',
   aspectRatio: '16:9',
   resolution: '1080p',
+  format: 'mp4',
   backdrop: 'footage-preview',
   position: 'bottom-center',
   durationSec: 6,

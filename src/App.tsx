@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FolderOpen } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { AnalyticsProjectionStudio } from './components/AnalyticsProjectionStudio';
+import { GoogleDriveDrawer } from './components/GoogleDriveDrawer';
+import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { GrowthHooksStudio } from './components/GrowthHooksStudio';
 import { SubscribeLinkKit } from './components/SubscribeLinkKit';
 import { SubscribeVideoStudio } from './components/SubscribeVideoStudio';
@@ -11,10 +15,18 @@ import {
 } from './data/presets';
 import {
   ChannelProfile,
+  DriveFileItem,
   StudioTab,
   SubscribeVideoConfig,
   ThumbnailConfig,
 } from './types/studio';
+import {
+  getDriveAccessToken,
+  initDriveAuth,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+  uploadBlobToDrive,
+} from './utils/googleDrive';
 
 const PROFILE_STORAGE_KEY = 'subcraft_channel_profile_v4';
 
@@ -30,12 +42,12 @@ const TAB_INTRO: Record<StudioTab, { heading: string; description: string }> = {
   video: {
     heading: 'Animated Subscribe Video Overlays',
     description:
-      'Customize your channel card, preview at 60 fps with sound effects, and export a ready-to-drop .webm video with green screen or studio backdrop.',
+      'Customize your channel card, preview at 60 fps with sound effects, and export 720p, 1080p, or 4K MP4 and WebM videos directly or straight to Google Drive.',
   },
   thumbnail: {
     heading: 'High-Contrast Thumbnail & Feed Lab',
     description:
-      'Design 1280 × 720 thumbnails and test how your framing and title stand out against competing videos on desktop and mobile.',
+      'Design 1280 × 720 thumbnails, import backgrounds from Google Drive, and test how your title stands out against competing videos.',
   },
   link: {
     heading: 'One-Click Subscribe Link & QR Kit',
@@ -72,20 +84,91 @@ export default function App() {
   const [videoConfig, setVideoConfig] = useState<SubscribeVideoConfig>(DEFAULT_VIDEO_CONFIG);
   const [thumbConfig, setThumbConfig] = useState<ThumbnailConfig>(DEFAULT_THUMBNAIL_CONFIG);
 
+  // Google Drive Auth state (access token is kept strictly in memory inside googleDrive.ts)
+  const [driveUser, setDriveUser] = useState<User | null>(null);
+  const [needsDriveAuth, setNeedsDriveAuth] = useState(true);
+  const [isSigningInDrive, setIsSigningInDrive] = useState(false);
+  const [driveAuthError, setDriveAuthError] = useState<string | null>(null);
+  const [driveDrawerOpen, setDriveDrawerOpen] = useState(false);
+  const [driveInitialScope, setDriveInitialScope] = useState<'studio' | 'all-media'>('studio');
+
   const primaryActionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = initDriveAuth(
+      (user) => {
+        setDriveUser(user);
+        setNeedsDriveAuth(false);
+      },
+      () => {
+        setDriveUser(null);
+        setNeedsDriveAuth(true);
+      }
+    );
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
     } catch {
-      // Ignore quota errors (e.g. very large custom data URL avatar)
+      // Ignore storage quota errors
     }
   }, [profile]);
+
+  const handleDriveSignIn = useCallback(async (): Promise<boolean> => {
+    setIsSigningInDrive(true);
+    setDriveAuthError(null);
+    try {
+      const result = await signInWithGoogleDrive();
+      if (result) {
+        setDriveUser(result.user);
+        setNeedsDriveAuth(false);
+        return true;
+      }
+      return false;
+    } catch (err) {
+      setDriveAuthError(
+        err instanceof Error ? err.message : 'Google sign-in was cancelled or failed.'
+      );
+      return false;
+    } finally {
+      setIsSigningInDrive(false);
+    }
+  }, []);
+
+  const handleDriveSignOut = useCallback(async () => {
+    await signOutGoogleDrive();
+    setDriveUser(null);
+    setNeedsDriveAuth(true);
+  }, []);
+
+  const handleSaveToDrive = useCallback(
+    async (blob: Blob, filename: string, mimeType: string): Promise<DriveFileItem | null> => {
+      if (!getDriveAccessToken()) {
+        const signedIn = await handleDriveSignIn();
+        if (!signedIn) return null;
+      }
+      try {
+        return await uploadBlobToDrive(blob, filename, mimeType);
+      } catch (err) {
+        if (!getDriveAccessToken()) {
+          setNeedsDriveAuth(true);
+        }
+        throw err;
+      }
+    },
+    [handleDriveSignIn]
+  );
+
+  const openDriveDrawer = useCallback((scope: 'studio' | 'all-media') => {
+    setDriveInitialScope(scope);
+    setDriveDrawerOpen(true);
+  }, []);
 
   const handleUpdateProfile = useCallback((patch: Partial<ChannelProfile>) => {
     setProfile((prev) => {
       const next = { ...prev, ...patch };
-      // If user edits their @handle and still has a standard @handle URL, keep channelUrl synced automatically
       if (
         typeof patch.handle === 'string' &&
         patch.channelUrl === undefined &&
@@ -133,7 +216,7 @@ export default function App() {
             SubCraft Studio
           </button>
 
-          {/* Zone 2: 4 clean single-line navigation links */}
+          {/* Zone 2: 5 clean single-line navigation links */}
           <nav
             aria-label="Studio tools"
             className="hidden md:flex items-center gap-7 text-sm font-medium"
@@ -173,7 +256,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Compact mobile tool switcher (shown below md breakpoint without inflating sticky header height) */}
+      {/* Compact mobile tool switcher */}
       <div className="md:hidden bg-white border-b border-[#E4E7EC] px-4 py-2.5 overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
           {NAV_TABS.map((tab) => (
@@ -195,7 +278,7 @@ export default function App() {
 
       {/* Main Studio Workspace */}
       <main className="flex-1 max-w-[1380px] w-full mx-auto px-5 sm:px-8 py-7 sm:py-9 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="max-w-2xl">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111318] [text-wrap:balance]">
               {intro.heading}
@@ -204,16 +287,40 @@ export default function App() {
               {intro.description}
             </p>
           </div>
-          <div className="text-xs text-[#667085] flex items-center gap-2 shrink-0">
-            <span className="font-semibold text-[#111318]">{profile.name}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono">{profile.handle}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">
-              {profile.subscriberCount.toLocaleString('en-US')} subs
-            </span>
+
+          {/* Google Drive Connection & Active Channel Summary */}
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {needsDriveAuth ? (
+              <GoogleSignInButton
+                onClick={() => {
+                  void handleDriveSignIn();
+                }}
+                disabled={isSigningInDrive}
+                label={isSigningInDrive ? 'Connecting Google Drive...' : 'Sign in with Google'}
+              />
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => openDriveDrawer('studio')}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#111318] bg-white border border-[#D8DCE3] hover:bg-[#F6F7F9] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-[#4285F4]" />
+                  Google Drive Library
+                </button>
+                <span className="text-xs text-[#667085] hidden sm:inline">
+                  {driveUser?.email}
+                </span>
+              </div>
+            )}
           </div>
         </div>
+
+        {driveAuthError && (
+          <div className="px-4 py-2.5 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-xs font-medium text-[#B91C1C]">
+            {driveAuthError}
+          </div>
+        )}
 
         {activeTab === 'video' && (
           <SubscribeVideoStudio
@@ -223,6 +330,8 @@ export default function App() {
             config={videoConfig}
             onUpdateConfig={handleUpdateVideoConfig}
             onRegisterPrimaryAction={registerPrimaryAction}
+            onSaveToDrive={handleSaveToDrive}
+            onOpenDrivePicker={() => openDriveDrawer('all-media')}
           />
         )}
 
@@ -232,6 +341,8 @@ export default function App() {
             config={thumbConfig}
             onUpdateConfig={handleUpdateThumbConfig}
             onRegisterPrimaryAction={registerPrimaryAction}
+            onSaveToDrive={handleSaveToDrive}
+            onOpenDrivePicker={() => openDriveDrawer('all-media')}
           />
         )}
 
@@ -240,6 +351,7 @@ export default function App() {
             profile={profile}
             onUpdateProfile={handleUpdateProfile}
             onRegisterPrimaryAction={registerPrimaryAction}
+            onSaveToDrive={handleSaveToDrive}
           />
         )}
 
@@ -262,10 +374,36 @@ export default function App() {
 
       <footer className="border-t border-[#E4E7EC] bg-white mt-10">
         <div className="max-w-[1380px] mx-auto px-5 sm:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#667085]">
-          <span>SubCraft Studio · All video, thumbnail, and QR exports run locally in your browser.</span>
-          <span>Channel settings and saved scripts persist automatically on this device.</span>
+          <span>
+            SubCraft Studio · {profile.name} ({profile.handle}) ·{' '}
+            <span className="font-mono tabular-nums">
+              {profile.subscriberCount.toLocaleString('en-US')} subs
+            </span>
+          </span>
+          <span>
+            Export locally in MP4, WebM, PNG, or CSV — or save directly to your Google Drive.
+          </span>
         </div>
       </footer>
+
+      <GoogleDriveDrawer
+        isOpen={driveDrawerOpen}
+        onClose={() => setDriveDrawerOpen(false)}
+        isAuthenticated={!needsDriveAuth}
+        userEmail={driveUser?.email ?? null}
+        onSignIn={handleDriveSignIn}
+        onSignOut={handleDriveSignOut}
+        initialScope={driveInitialScope}
+        onUseAsThumbnail={(dataUrl) => {
+          handleUpdateThumbConfig({ backgroundUrl: dataUrl });
+          setActiveTab('thumbnail');
+          setDriveDrawerOpen(false);
+        }}
+        onUseAsAvatar={(dataUrl) => {
+          handleUpdateProfile({ avatarUrl: dataUrl });
+          setDriveDrawerOpen(false);
+        }}
+      />
     </div>
   );
 }
